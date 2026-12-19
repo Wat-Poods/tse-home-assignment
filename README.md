@@ -20,6 +20,7 @@ linode_root_pass: "superawesomeandbrawnypassword"
 ssh_public_key: "$ssh-ed25519 AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA-real-m0n$ters"
 ssh_private_key_path: "/path/to/private/key/on/local/machine/so/ansible/can/find/it"
 ```
+
     - Make sure to change each item with *your* creds/passwords
 
 ## Run
