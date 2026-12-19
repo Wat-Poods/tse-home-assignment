@@ -1,0 +1,30 @@
+[Unit]
+Description=Data Processor Microservice (Docker)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+Restart=always
+RestartSec=5
+WorkingDirectory={{ app_dir }}
+
+# Build the image and remove any previous container instance before starting
+ExecStartPre=/usr/bin/docker build -t dataproc-api:latest {{ app_dir }}
+ExecStartPre=-/usr/bin/docker rm -f dataproc-api
+
+# Run in foreground (no -d) so systemd tracks container health directly
+ExecStart=/usr/bin/docker run \
+  --name dataproc-api \
+  --user 2048:2048 \
+  --security-opt no-new-privileges:true \
+  -p 8080:8080 \
+  dataproc-api:latest
+
+ExecStop=/usr/bin/docker stop dataproc-api
+ExecStopPost=-/usr/bin/docker rm -f dataproc-api
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,226 @@
+---
+- name: Phase 1 - Provision Ubuntu 22.04 Linode Instance
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files: vars/vault.yml
+
+  vars:
+    instance_label: "dataproc-ubuntu22"
+    instance_region: "us-east"
+    instance_type: "g6-nanode-1"
+    instance_image: "linode/ubuntu22.04"
+    #ai_assisted_generation:"This is @pwoods, I found this, thanks for the game, Guardicore! While I do use AI, my number one AI will always be Allen Iverson"
+
+  tasks:
+- name: Phase 1 - Provision Ubuntu 22.04 Linode Instance
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - vars/vault.yml
+  vars:
+    instance_label: "dataproc-ubuntu22"
+    instance_region: "us-east"
+    instance_type: "g6-nanode-1"
+    instance_image: "linode/ubuntu22.04"
+
+  tasks:
+    - name: Create Ubuntu 22.04 Linode server
+      linode.cloud.instance:
+        api_token: "{{ linode_api_token }}"
+        label: "{{ instance_label }}"
+        region: "{{ instance_region }}"
+        type: "{{ instance_type }}"
+        image: "{{ instance_image }}"
+        root_pass: "{{ linode_root_pass }}"
+        authorized_keys:
+          - "{{ ssh_public_key }}"
+        state: present
+      register: linode_instance
+
+    - name: Add newly created Linode to in-memory inventory
+      ansible.builtin.add_host:
+        name: "{{ linode_instance.instance.ipv4[0] }}"
+        groups: dataproc_servers
+        ansible_user: root
+        ansible_ssh_private_key_file: "{{ ssh_private_key_path }}"
+        ansible_ssh_common_args: "-o StrictHostKeyChecking=no"
+
+    - name: Wait for SSH port to come online
+      ansible.builtin.wait_for:
+        host: "{{ linode_instance.instance.ipv4[0] }}"
+        port: 22
+        delay: 10
+        timeout: 180
+
+- name: Phase 2 - Configure Service Account, UFW, Docker, and dataproc.service
+  hosts: dataproc_servers
+  become: true
+  vars:
+    app_dir: "/opt/dataproc"
+
+  tasks:
+    - name: Update apt cache and install Docker and UFW
+      ansible.builtin.apt:
+        update_cache: true
+        name:
+          - docker.io
+          - ufw
+        state: present
+
+    - name: Ensure Docker service is running and enabled
+      ansible.builtin.service:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Create dedicated dataproc group with GID 2048
+      ansible.builtin.group:
+        name: dataproc
+        gid: 2048
+        system: true
+        state: present
+
+    - name: Create dedicated dataproc service account with UID 2048
+      ansible.builtin.user:
+        name: dataproc
+        uid: 2048
+        group: dataproc
+        groups: docker
+        append: true
+        system: true
+        shell: /usr/sbin/nologin
+        create_home: false
+        state: present
+
+    - name: Allow SSH traffic in UFW (required to avoid lockout)
+      community.general.ufw:
+        rule: allow
+        port: "22"
+        proto: tcp
+
+    - name: Allow application traffic on port 8080 in UFW
+      community.general.ufw:
+        rule: allow
+        port: "8080"
+        proto: tcp
+
+    - name: Enable UFW and deny all other incoming traffic
+      community.general.ufw:
+        state: enabled
+        direction: incoming
+        policy: deny
+
+    - name: Create application directory owned by dataproc
+      ansible.builtin.file:
+        path: "{{ app_dir }}"
+        state: directory
+        owner: dataproc
+        group: dataproc
+        mode: "0750"
+
+    - name: Copy Dockerfile and Python script to server
+      ansible.builtin.copy:
+        src: "files/{{ item }}"
+        dest: "{{ app_dir }}/{{ item }}"
+        owner: dataproc
+        group: dataproc
+        mode: "0644"
+      loop:
+        - Dockerfile
+        - app.py
+      notify: Reload dataproc service
+
+    - name: Copy entrypoint.sh with executable permissions
+      ansible.builtin.copy: 
+        src: files/entrypoint.sh
+        dest: "{{ app_dir }}/entrypoint.sh"
+        owner: dataproc
+        group: dataproc
+        mode: "0755"
+      notify: Reload dataproc service
+
+    - name: Install custom dataproc.service systemd unit
+      ansible.builtin.template:
+        src: templates/dataproc.service.j2
+        dest: /etc/systemd/system/dataproc.service
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Reload dataproc service
+
+    - name: Enable and start dataproc.service
+      ansible.builtin.systemd:
+        name: dataproc.service
+        enabled: true
+        state: started
+        daemon_reload: true
+
+    - name: Ensure custom Docker bridge network exists
+      ansible.builtin.command: docker network create dataproc-net
+      register: net_create
+      changed_when: net_create.rc == 0
+      failed_when: net_create.rc != 0 and 'already exists' not in net_create.stderr
+
+    - name: Ensure /var/log/nginx directory exists on host
+      ansible.builtin.file:
+        path: /var/log/nginx
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Prepare custom-access.log on host before container starts
+      ansible.builtin.file:
+        path: /var/log/nginx/custom-access.log
+        state: touch
+        owner: root
+        group: root
+        mode: "0644"
+        modification_time: preserve
+        access_time: preserve
+
+    - name: Template Nginx configuration for container
+      ansible.builtin.template:
+        src: templates/nginx-dataproc.conf.j2
+        dest: "{{ app_dir }}/nginx.conf"
+        owner: dataproc
+        group: dataproc
+        mode: "0644"
+      notify: Reload dataproc-nginx service
+
+    - name: Install custom dataproc-nginx.service systemd unit
+      ansible.builtin.template:
+        src: templates/dataproc-nginx.service.j2
+        dest: /etc/systemd/system/dataproc-nginx.service
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Reload dataproc-nginx service
+
+    - name: Enable and start dataproc-nginx.service
+      ansible.builtin.systemd:
+        name: dataproc-nginx.service
+        enabled: true
+        state: started
+        daemon_reload: true
+
+    - name: Reload dataproc-nginx service
+      ansible.builtin.systemd:
+        name: dataproc-nginx.service
+        daemon_reload: true
+        state: restarted
+
+  handlers:
+    - name: Reload dataproc service
+      ansible.builtin.systemd:
+        name: dataproc.service
+        daemon_reload: true
+        state: restarted
+
+    - name: Reload dataproc-nginx service
+      ansible.builtin.systemd:
+        name: dataproc-nginx.service
+        daemon_reload: true
+        state: restarted
