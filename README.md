@@ -21,7 +21,7 @@ ssh_public_key: "$ssh-ed25519 AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 ssh_private_key_path: "/path/to/private/key/on/local/machine/so/ansible/can/find/it"
 ```
 
-    - Make sure to change each item with *your* creds/passwords
+**Make sure to change each item with *your* creds/passwords**
 
 ## Run
 1. Run `ansible-playbook deploy.yml --ask-vault-pass`
