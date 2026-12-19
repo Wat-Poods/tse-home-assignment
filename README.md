@@ -2,6 +2,26 @@
 
 *(this is my first ansible playbook, so please be kind)*
 
+## Prerequisites
+Here's a list of items you'll need before running anything from this repo
+
+### Linode Account and API Personal Access Token (PAT)
+- Account with Akamai Cloud Compute (formerly Linode) account:
+    - If you need an account: [Signup](https://login.linode.com/signup)
+- An API token to use Linode APIv4
+    - [Create an API Token](https://techdocs.akamai.com/cloud-computing/docs/manage-personal-access-tokens)
+
+### Local Machine Security
+- SSH key 
+    - [Use SSH Public Key Authentication on Linux, macOS, and Windows](https://techdocs.akamai.com/tutorials/docs/use-public-key-authentication-with-ssh)
+
+### Software required
+- Ansible
+    - [Ansible Installation Guide](https://docs.ansible.com/projects/ansible/latest/installation_guide/index.html)
+- Python
+    - [Python Installation Guide](https://www.python.org/downloads/)
+
+
 ## Local Setup
 
 ### Clone Repo
@@ -28,6 +48,3 @@ ssh_private_key_path: "/path/to/private/key/on/local/machine/so/ansible/can/find
 2. Enter the vault password that was just set up
 3. Watch playbook run
 4. profit!, or ask a trusted friend or Google what errors you might encounter mean.
-
-
-
