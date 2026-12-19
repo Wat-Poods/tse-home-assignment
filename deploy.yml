@@ -10,7 +10,8 @@
     instance_region: "us-east"
     instance_type: "g6-nanode-1"
     instance_image: "linode/ubuntu22.04"
-    #ai_assisted_generation:"This is @pwoods, I found this, thanks for the game, Guardicore! While I do use AI, my number one AI will always be Allen Iverson"
+    # ai_assisted_generation:This is pwoods, I found this, thanks for the game, GC team! 
+    # While I did use AI, I was not a meat proxy here. I used Gemini, though my number one AI will always be Allen Iverson"
 
   tasks:
 - name: Phase 1 - Provision Ubuntu 22.04 Linode Instance
